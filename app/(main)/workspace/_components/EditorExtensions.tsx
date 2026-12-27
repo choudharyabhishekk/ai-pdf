@@ -21,7 +21,7 @@ import {
   Sparkles,
   SparklesIcon,
 } from "lucide-react";
-import { chatSession } from "@/configs/AIModel";
+import { generateAnswer } from "@/configs/AIModel";
 import { Button } from "@/components/ui/button";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -98,16 +98,21 @@ const EditorExtensions: React.FC<EditorExtensionsProps> = ({ editor }) => {
       " "
     );
 
-    const result = await searchAI({
+    const results = await searchAI({
       query: selectedText,
       fileId: fileId as string,
     });
-    const unformattedResult = JSON.parse(result);
-    let answer = "";
-    unformattedResult &&
-      unformattedResult.forEach((item: any) => {
-        answer = answer + item.pageContent;
-      });
+
+    // Label each passage with its page so the model can cite it.
+    const answer =
+      results.length === 0
+        ? "(no relevant passages found)"
+        : results
+            .map((item: { text: string; page: number | null }) => {
+              const pageLabel = item.page ? `Page ${item.page}` : "Unknown page";
+              return `[${pageLabel}]\n${item.text}`;
+            })
+            .join("\n\n---\n\n");
     const maxLength = 2000;
     console.log("Answer from DB:", answer);
 
@@ -116,7 +121,7 @@ const EditorExtensions: React.FC<EditorExtensionsProps> = ({ editor }) => {
 
   QUESTION: ${selectedText}
 
-  PDF CONTENT:
+  PDF CONTENT (each passage is labelled with its page):
   ${answer}
 
   INSTRUCTIONS:
@@ -140,10 +145,10 @@ const EditorExtensions: React.FC<EditorExtensionsProps> = ({ editor }) => {
     //   "If the answer content is blank, respond with with a warning: The PDF does not contain the answer to this question! <br/> From the web: give the answer by yourself with proper formatting.";
 
     try {
-      const aiAnswer = await chatSession.sendMessage(prompt);
+      const aiAnswer = await generateAnswer(prompt);
 
       // Append the answer to the editor at current cursor position
-      console.log("AI Answer formatted:", aiAnswer.response.text());
+      console.log("AI Answer formatted:", aiAnswer);
 
       editor
         .chain()
@@ -151,7 +156,7 @@ const EditorExtensions: React.FC<EditorExtensionsProps> = ({ editor }) => {
         .insertContentAt(
           editor.state.selection.to,
           "<p><strong>Answer: </strong>" +
-            aiAnswer.response.text().replace("```html", "").replace("```", "")
+            aiAnswer.replace("```html", "").replace("```", "")
         )
         .run();
 

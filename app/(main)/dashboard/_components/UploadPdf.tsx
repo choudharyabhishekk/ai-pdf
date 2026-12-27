@@ -75,7 +75,7 @@ export default function UploadPdf({
     toast.success("File uploaded successfully");
     // embedd the document in background
     await embeddDocument({
-      splitText: data.result,
+      chunks: data.result,
       fileId: fileId,
     });
   };

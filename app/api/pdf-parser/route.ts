@@ -18,31 +18,30 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const response: Response = await fetch(pdfUrl);
     const data: Blob = await response.blob();
 
-    const loader: WebPDFLoader = new WebPDFLoader(data);
-    const docs: { pageContent: string }[] = await loader.load();
+    // WebPDFLoader returns one document per page (splitPages defaults to true)
+    // with metadata.loc.pageNumber. Keep pages separate so chunks never run
+    // across page boundaries and every chunk knows its page for citations.
+    const loader = new WebPDFLoader(data, { splitPages: true });
+    const pages = await loader.load();
 
-    // merge into a single string
-    let pdfContent: string = "";
-    docs.forEach((doc: { pageContent: string }) => {
-      pdfContent = pdfContent + doc.pageContent;
-    });
-
-    // Split text into chunks
     const splitter = new RecursiveCharacterTextSplitter({
-      // earlier this was 1000
-      chunkSize: 1000,
-      chunkOverlap: 200,
+      chunkSize: 800,
+      chunkOverlap: 150,
     });
-    const output = await splitter.createDocuments([pdfContent]);
 
-    //convert to a list of strings
-    let outputList: string[] = [];
-    output.forEach((doc: { pageContent: string }) => {
-      outputList.push(doc.pageContent);
-    });
+    const chunks: { text: string; page: number }[] = [];
+    for (const pageDoc of pages) {
+      const text = pageDoc.pageContent.trim();
+      if (!text) continue;
+      const page: number = pageDoc.metadata?.loc?.pageNumber ?? 0;
+      const pieces = await splitter.splitText(text);
+      for (const piece of pieces) {
+        chunks.push({ text: piece, page });
+      }
+    }
 
     // return the result
-    return NextResponse.json({ result: outputList });
+    return NextResponse.json({ result: chunks });
   } catch (error) {
     return NextResponse.json(
       { error: "Failed to process the PDF file", details: error },

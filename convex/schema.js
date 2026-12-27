@@ -17,12 +17,15 @@ export default defineSchema({
     createdBy: v.string(),
   }),
   documents: defineTable({
+    // Optional so rows written before this field existed still validate.
+    fileId: v.optional(v.string()),
     embedding: v.array(v.number()),
     text: v.string(),
     metadata: v.any(),
   }).vectorIndex("byEmbedding", {
     vectorField: "embedding",
-    dimensions: 768,
+    dimensions: 3072,
+    filterFields: ["fileId"],
   }),
   notes: defineTable({
     fileId: v.string(),
